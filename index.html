@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>スネーク クラシック</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  canvas { image-rendering: pixelated; display: block; }
+  .btn-dir { width: 52px; height: 52px; font-size: 20px; }
+</style>
+</head>
+<body class="bg-gray-900 min-h-screen flex flex-col items-center justify-center p-4">
+<div class="bg-gray-800 rounded-2xl shadow-2xl p-5 max-w-sm w-full">
+  <h1 class="text-2xl font-bold text-center mb-3 text-green-400">🐍 スネーク クラシック</h1>
+
+  <div class="flex justify-between items-center mb-3 text-white text-sm">
+    <div>スコア: <span id="score" class="font-bold text-yellow-400 text-lg">0</span></div>
+    <div>ハイスコア: <span id="highscore" class="font-bold text-green-400 text-lg">0</span></div>
+  </div>
+
+  <canvas id="canvas" width="400" height="400" class="rounded-lg mx-auto border-2 border-gray-600 mb-3"></canvas>
+
+  <div id="overlay" class="hidden text-center mb-3">
+    <div id="overlayMsg" class="text-white text-xl font-bold mb-2"></div>
+    <button id="restartBtn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg transition">リスタート</button>
+  </div>
+
+  <div class="flex justify-between items-center mb-3">
+    <div class="text-white text-sm">速度:</div>
+    <div class="flex gap-2">
+      <button onclick="setSpeed(1)" id="spd1" class="bg-blue-600 text-white text-xs py-1 px-3 rounded-lg">遅</button>
+      <button onclick="setSpeed(2)" id="spd2" class="bg-gray-600 text-white text-xs py-1 px-3 rounded-lg">中</button>
+      <button onclick="setSpeed(3)" id="spd3" class="bg-gray-600 text-white text-xs py-1 px-3 rounded-lg">速</button>
+    </div>
+  </div>
+
+  <div class="flex flex-col items-center gap-1 mt-2">
+    <button class="btn-dir bg-gray-700 hover:bg-gray-600 text-white rounded-lg flex items-center justify-center" onclick="changeDir(0,-1)">▲</button>
+    <div class="flex gap-1">
+      <button class="btn-dir bg-gray-700 hover:bg-gray-600 text-white rounded-lg flex items-center justify-center" onclick="changeDir(-1,0)">◀</button>
+      <div class="btn-dir bg-gray-900 rounded-lg flex items-center justify-center text-gray-600 text-xs">方向</div>
+      <button class="btn-dir bg-gray-700 hover:bg-gray-600 text-white rounded-lg flex items-center justify-center" onclick="changeDir(1,0)">▶</button>
+    </div>
+    <button class="btn-dir bg-gray-700 hover:bg-gray-600 text-white rounded-lg flex items-center justify-center" onclick="changeDir(0,1)">▼</button>
+  </div>
+</div>
+
+<script>
+const GRID = 20, CELL = 20;
+const STORAGE_KEY = 'app-factory-snake-grid-classic-v1';
+const SPEEDS = [180, 120, 70];
+let speed = 0, snake, dir, nextDir, food, score, gameRunning, interval;
+
+function loadHS() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY))?.highscore || 0; } catch { return 0; }
+}
+function saveHS(v) {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    d.highscore = v; localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+  } catch {}
+}
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function setSpeed(s) {
+  speed = s - 1;
+  [1,2,3].forEach(i => {
+    const btn = document.getElementById('spd'+i);
+    btn.className = i === s
+      ? 'bg-blue-600 text-white text-xs py-1 px-3 rounded-lg'
+      : 'bg-gray-600 text-white text-xs py-1 px-3 rounded-lg';
+  });
+  if (gameRunning) { clearInterval(interval); interval = setInterval(step, SPEEDS[speed]); }
+}
+
+function placeFood() {
+  const occupied = new Set(snake.map(s => s[0]+','+s[1]));
+  let fx, fy;
+  do { fx = Math.floor(Math.random()*GRID); fy = Math.floor(Math.random()*GRID); }
+  while (occupied.has(fx+','+fy));
+  food = [fx, fy];
+}
+
+function initGame() {
+  snake = [[10,10],[9,10],[8,10]];
+  dir = [1,0]; nextDir = [1,0];
+  score = 0; gameRunning = true;
+  document.getElementById('score').textContent = 0;
+  document.getElementById('overlay').classList.add('hidden');
+  placeFood();
+  clearInterval(interval);
+  interval = setInterval(step, SPEEDS[speed]);
+  draw();
+}
+
+function step() {
+  dir = nextDir;
+  const head = [snake[0][0]+dir[0], snake[0][1]+dir[1]];
+  if (head[0] < 0 || head[0] >= GRID || head[1] < 0 || head[1] >= GRID ||
+      snake.some(s => s[0]===head[0] && s[1]===head[1])) {
+    endGame(); return;
+  }
+  snake.unshift(head);
+  if (head[0]===food[0] && head[1]===food[1]) {
+    score += 10;
+    document.getElementById('score').textContent = score;
+    const hs = loadHS();
+    if (score > hs) { saveHS(score); document.getElementById('highscore').textContent = score; }
+    placeFood();
+  } else { snake.pop(); }
+  draw();
+}
+
+function endGame() {
+  clearInterval(interval); gameRunning = false;
+  document.getElementById('overlayMsg').textContent = `ゲームオーバー！ スコア: ${score}`;
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+function draw() {
+  ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // grid lines
+  ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 0.5;
+  for (let i = 0; i <= GRID; i++) {
+    ctx.beginPath(); ctx.moveTo(i*CELL, 0); ctx.lineTo(i*CELL, GRID*CELL); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i*CELL); ctx.lineTo(GRID*CELL, i*CELL); ctx.stroke();
+  }
+  // food
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.arc(food[0]*CELL+CELL/2, food[1]*CELL+CELL/2, CELL/2-2, 0, Math.PI*2);
+  ctx.fill();
+  // snake
+  snake.forEach((s, i) => {
+    ctx.fillStyle = i === 0 ? '#4ade80' : '#16a34a';
+    ctx.beginPath();
+    ctx.roundRect(s[0]*CELL+1, s[1]*CELL+1, CELL-2, CELL-2, 3);
+    ctx.fill();
+  });
+}
+
+function changeDir(dx, dy) {
+  if (dx === -dir[0] && dy === -dir[1]) return;
+  nextDir = [dx, dy];
+}
+
+document.addEventListener('keydown', e => {
+  const map = {'ArrowUp':[0,-1],'ArrowDown':[0,1],'ArrowLeft':[-1,0],'ArrowRight':[1,0],
+               'w':[0,-1],'s':[0,1],'a':[-1,0],'d':[1,0],
+               'W':[0,-1],'S':[0,1],'A':[-1,0],'D':[1,0]};
+  if (map[e.key]) { e.preventDefault(); const [dx,dy]=map[e.key]; changeDir(dx,dy); }
+});
+
+document.getElementById('restartBtn').addEventListener('click', initGame);
+document.getElementById('highscore').textContent = loadHS();
+initGame();
+</script>
+</body>
+</html>
